@@ -1,0 +1,3 @@
+timestamp,agent.name,rule.description,rule.level,rule.id
+"Dec 10, 2026 @ 23:16:03.460",win10,"Lsass process was accessed by C:\\Users\\l\\Downloads\\mimikatz.exe with read permissions, possible credential dump",12,92900
+"Dec 10, 2026 @ 18:52:50.938",win10,"Lsass process was accessed by C:\\Users\\l\\Downloads\\mimikatz.exe with read permissions, possible credential dump",12,92900
