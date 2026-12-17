@@ -1,0 +1,18 @@
+# Never publish tools or binaries
+*.exe
+*.dll
+*.zip
+
+# Logs and exports that may contain private data
+*.log
+archives.json
+alerts.json
+
+# Credentials and keys
+*.key
+client.keys
+.env
+
+# OS junk
+.DS_Store
+Thumbs.db
