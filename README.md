@@ -14,6 +14,7 @@ A home-lab write-up showing how to detect Mimikatz accessing LSASS using **Sysmo
 ## Table of Contents
 
 - [Summary](#summary)
+- [Background: LSASS Memory and Mimikatz](#background-lsass-memory-and-mimikatz)
 - [Architecture](#architecture)
 - [Lab Environment](#lab-environment)
 - [Setup](#setup)
@@ -34,7 +35,51 @@ A home-lab write-up showing how to detect Mimikatz accessing LSASS using **Sysmo
 | Custom rules needed | No |
 
 
-
+## Background: LSASS Memory and Mimikatz
+ 
+### What is LSASS?
+ 
+The **Local Security Authority Subsystem Service** (`lsass.exe`) is a core Windows process that enforces the local security policy. It handles user logons, verifies credentials, creates access tokens and writes security events to the log. It runs as `NT AUTHORITY\SYSTEM` and is started early during boot. Windows does not allow it to be stopped, and killing it forces a restart of the machine.
+ 
+### Why LSASS memory is valuable
+ 
+To provide single sign-on, Windows keeps authentication material for logged-on users in LSASS memory so that users do not have to retype their password for every network resource. Depending on the Windows version and configuration, this can include:
+ 
+- NTLM password hashes
+- Kerberos tickets and keys (TGTs and service tickets)
+- In older or weakly configured systems, reversible or plaintext credentials (for example through WDigest)
+- Cached material for smart cards, PINs and other providers
+ 
+Anyone who can read this memory may be able to reuse these credentials to move to other systems without knowing the real password (pass-the-hash and pass-the-ticket). This is why LSASS is one of the most targeted processes in credential theft, and why MITRE tracks it as **T1003.001: OS Credential Dumping: LSASS Memory**.
+ 
+### What is Mimikatz?
+ 
+[Mimikatz](https://github.com/gentilkiwi/mimikatz) is an open-source security tool written by Benjamin Delpy to demonstrate weaknesses in Windows authentication. It is widely used by penetration testers and red teams, and also by real attackers and ransomware operators. Its credential module (`sekurlsa`) works by opening the LSASS process and reading its memory to extract stored credentials. It typically first requests the debug privilege, which allows a process to open other processes it does not own, so it normally needs administrator or SYSTEM rights.
+ 
+Because of its reputation, the tool and its techniques are well known to defenders, and many security products flag it by name, hash or behavior. Attackers often rename it or run it in memory, so behavior-based detection is more reliable than looking for the file name.
+ 
+### How this appears in Sysmon and Wazuh
+ 
+Reading LSASS memory requires opening a handle to the process with specific access rights. Sysmon records this as **Event ID 10 (ProcessAccess)**, including the source process, the target (`lsass.exe`) and the `GrantedAccess` mask. In this lab the mask was `0x1010`:
+ 
+| Access mask | Meaning |
+|---|---|
+| `0x1010` | `PROCESS_QUERY_LIMITED_INFORMATION` plus `PROCESS_VM_READ`: read the process memory |
+| `0x1410` | Adds `PROCESS_QUERY_INFORMATION`, another common pattern |
+| `0x1FFFFF` | `PROCESS_ALL_ACCESS`: full control, often seen with dumping tools |
+ 
+The sysmon-modular configuration logs LSASS access with these masks, and the default Wazuh rule **92900** turns the resulting event into a level 12 alert. Because legitimate software (antivirus, EDR, backup and system tools) also opens LSASS, alerts should be tuned by source process rather than silenced entirely.
+ 
+### Defensive controls
+ 
+| Control | Purpose |
+|---|---|
+| **LSA Protection (RunAsPPL)** | Runs LSASS as a protected process so non-protected processes cannot read its memory |
+| **Windows Defender Credential Guard** | Isolates secrets in a virtualization-based secure environment, so they are not in normal LSASS memory |
+| **Attack Surface Reduction (ASR) rule** | Blocks credential stealing from the LSASS process |
+| **Disable WDigest and cached plaintext credentials** | Removes reversible credentials from memory |
+| **Least privilege and admin tiering** | Limits who holds the debug privilege or logs on to sensitive systems |
+| **Monitoring (Sysmon Event ID 10, Wazuh)** | Detects attempts to open LSASS and alerts the SOC |
 
 ## Architecture
 
